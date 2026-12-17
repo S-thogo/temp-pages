@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>パスワード</title>
+<style>
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px 16px;font:16px/1.6 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:light-dark(#f4f6f7,#101416);color:light-dark(#15191c,#e6ebee)}
+main{width:min(100%,360px)}
+h1{font-size:20px;margin:0 0 16px}
+input[type=password]{width:100%;font-size:16px;padding:12px;border:1px solid light-dark(#b9c1c6,#3a464c);border-radius:6px;background:light-dark(#fff,#182024);color:inherit}
+label{display:flex;gap:8px;align-items:center;margin:12px 0;font-size:15px}
+label input{width:20px;height:20px;margin:0}
+button{width:100%;min-height:46px;font-size:16px;font-weight:600;border:0;border-radius:6px;background:light-dark(#0b5d63,#5cc3c8);color:light-dark(#fff,#0d1416);cursor:pointer}
+button:disabled{opacity:.6}
+input:focus-visible,button:focus-visible{outline:3px solid light-dark(#0b5d63,#5cc3c8);outline-offset:2px}
+#msg{min-height:1.6em;margin:12px 0 0;color:light-dark(#a03c00,#ffb27a)}
+</style>
+</head>
+<body>
+<main>
+<h1 id="h">パスワードを入れてください</h1>
+<form id="f">
+<input id="pw" type="password" autocomplete="current-password" aria-labelledby="h" required>
+<label><input id="rem" type="checkbox" checked> この端末で覚える</label>
+<button id="go">開く</button>
+<p id="msg" role="alert"></p>
+</form>
+</main>
+<script type="application/json" id="data">__PAYLOAD__</script>
+<script>
+(async () => {
+  const KEY = 'temp-pages-pass';
+  const $ = id => document.getElementById(id);
+  const d = JSON.parse($('data').textContent);
+  const t = new Date();
+  const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  if (today > d.expires) {
+    $('h').textContent = '公開は終了しました';
+    $('f').hidden = true;
+    return;
+  }
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const open = async pw => {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey(
+      { name: 'PBKDF2', salt: b64(d.salt), iterations: d.iter, hash: 'SHA-256' },
+      base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(d.iv) }, key, b64(d.ct));
+    return new TextDecoder().decode(pt);
+  };
+  const show = html => { document.open(); document.write(html); document.close(); };
+  let saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  if (saved) {
+    try { show(await open(saved)); return; } catch (e) {}
+  }
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('go').disabled = true;
+    $('msg').textContent = '';
+    const pw = $('pw').value;
+    try {
+      const html = await open(pw);
+      try { $('rem').checked ? localStorage.setItem(KEY, pw) : localStorage.removeItem(KEY); } catch (e) {}
+      show(html);
+    } catch (err) {
+      $('msg').textContent = 'パスワードが違います';
+      $('go').disabled = false;
+      $('pw').select();
+    }
+  });
+  $('pw').focus();
+})();
+</script>
+</body>
+</html>
